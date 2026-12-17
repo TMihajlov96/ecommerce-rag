@@ -1,0 +1,14 @@
+dataset:
+  url: https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023/resolve/main/raw
+  subset: Amazon_Fashion
+  id_key: parent_asin
+  metadata_endpoint: meta_categories
+  reviews_endpoint: review_categories
+  cache_dir: .cache
+
+sampler:
+  n_samples: 25 # for testing
+  seed: 42
+
+results:
+  output_dir: results/data
