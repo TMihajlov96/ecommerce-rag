@@ -1,14 +1,15 @@
 import os
-from pathlib import Path
 import random
+
+from pathlib import Path
 from dotenv import load_dotenv
 
 from datasets import Dataset, load_dataset
 
 from configs import AmazonReviewsConfig
+from utils.saving import save_dataset
+from utils.preprocessing import split_by_description, split_reviews_by_product, split_verified_purchases
 
-import os
-import sys
 
 load_dotenv()
 
@@ -103,103 +104,10 @@ def prepare_data(config_path: Path):
     )
 
     return metadata_kept, reviews_kept
-
-##### Cleaning helpers #####
-def keep_verified_purchases(reviews: Dataset, num_proc: int | None = None) -> Dataset:
-     return reviews.filter(
-          lambda verified: [v is True for v in verified],
-          input_columns=["verified_purchase"],
-          batched=True,
-          num_proc=num_proc,
-          desc="Filtering user reviews where a purchase is not verified."
-     )
-     
-def keep_examples_with_description(metadata: Dataset, num_proc: int | None = None) -> Dataset:
-     return metadata.filter(
-          lambda examples: [len(e) > 0 for e in examples],
-          input_columns=["description"],
-          batched=True,
-          num_proc=num_proc,
-          desc="Filtering product metadata to keep only products with a description."
-     )     
-
-def keep_reviews_for_products(
-    reviews: Dataset,
-    metadata: Dataset,
-    id_key: str = "parent_asin",
-    num_proc: int | None = None,
-) -> Dataset:
-    """Keep only reviews whose product id exists in the (already filtered) metadata."""
-    kept_ids = set(metadata[id_key])
-
-    return reviews.filter(
-        lambda ids: [i in kept_ids for i in ids],
-        input_columns=[id_key],
-        batched=True,
-        num_proc=num_proc,
-        desc="Keeping reviews for products present in metadata.",
-    )    
-
- ##### Saving helpers #####
-def save_dataset(ds: Dataset, path: Path) -> None:
-    path.mkdir(parents=True, exist_ok=True)
-    ds.save_to_disk(str(path))
-    print(f"Saved {len(ds)} rows -> {path}")
-
-
-def split_dataset(ds: Dataset, predicate, column: str, desc: str, num_proc: int | None = None):
-    """Return (kept, removed). The predicate is defined once, so the two sides can't drift apart."""
-    kept = ds.filter(
-        predicate, input_columns=[column], batched=True,
-        num_proc=num_proc, desc=f"{desc} [kept]",
-    )
-    removed = ds.filter(
-        lambda values: [not k for k in predicate(values)],
-        input_columns=[column], batched=True,
-        num_proc=num_proc, desc=f"{desc} [removed]",
-    )
-    return kept, removed
-
-
-def _is_verified(values):
-    return [v is True for v in values]
-
-
-def _has_description(values):
-    return [bool(d) and any(s.strip() for s in d) for d in values]
-
-
-def split_verified_purchases(reviews: Dataset, num_proc: int | None = None):
-    return split_dataset(reviews, _is_verified, "verified_purchase",
-                         "Verified purchases", num_proc)
-
-
-def split_by_description(metadata: Dataset, num_proc: int | None = None):
-    return split_dataset(metadata, _has_description, "description",
-                         "Products with description", num_proc)
-
-
-def split_reviews_by_product(
-    reviews: Dataset, metadata: Dataset,
-    id_key: str = "parent_asin", num_proc: int | None = None,
-):
-    kept_ids = set(metadata[id_key])
-    return split_dataset(
-        reviews, lambda ids: [i in kept_ids for i in ids], id_key,
-        "Reviews with matching product", num_proc,
-    )    
+ 
 
 if __name__ == "__main__": 
     
     config_path = Path("data/amazon_reviews_config.yaml")
 
     metadata, reviews = prepare_data(config_path)
-
-     
-
-
-
-
-
-
-
