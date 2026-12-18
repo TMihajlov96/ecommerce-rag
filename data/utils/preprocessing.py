@@ -1,5 +1,5 @@
 from datasets import Dataset
-from saving import split_dataset
+from .saving import split_dataset
 
 def _is_verified(values):
     return [v is True for v in values]
