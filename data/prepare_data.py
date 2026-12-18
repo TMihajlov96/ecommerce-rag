@@ -1,17 +1,17 @@
-import argparse
 import os
-import random
+import sys
+import argparse
 
 from pathlib import Path
-import sys
+from loguru import logger
+from datetime import datetime
 from dotenv import load_dotenv
 
-from datasets import Dataset, load_dataset
+from datasets import Dataset
 
-from loguru import logger
 from configs import AmazonReviewsConfig
 from utils.data_loading_and_saving import save_dataset, stream_jsonl
-from utils.preprocessing import split_by_description, split_reviews_by_product, split_verified_purchases
+from utils.preprocessing import sample_from_dataset, split_by_description, split_reviews_by_product, split_verified_purchases
 
 load_dotenv()
 
@@ -27,6 +27,10 @@ def prepare_data(args: argparse.Namespace):
     logger.remove()
     logger.add(sys.stderr, level=args.log_level)
     logger.info(f"Log level set to: {args.log_level}")
+
+    dt = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+
+    # Fetch information from config
 
     cfg = AmazonReviewsConfig.from_yaml(args.config)
 
@@ -58,7 +62,6 @@ def prepare_data(args: argparse.Namespace):
     logger.info(f"Loading metadata from {meta_file}")
     meta_records = list(stream_jsonl(meta_file, cache_dir, HF_TOKEN))
 
-    #TODO: move sampling to a separate function
     if n_samples is not None:
         logger.info(f"Sampling {n_samples} products.")
         meta_records, review_records = sample_from_dataset(cache_dir, id_key, seed, n_samples, reviews_file, meta_records)
@@ -73,7 +76,7 @@ def prepare_data(args: argparse.Namespace):
     metadata = Dataset.from_list(meta_records)
     reviews = Dataset.from_list(review_records)
 
-    raw_data_dir = Path(f"{output_dir}/raw_ds/")
+    raw_data_dir = Path(f"{output_dir}/{dt}_raw_ds/")
     raw_data_dir.mkdir(parents=True, exist_ok=True)
 
     logger.info(f"Saving raw datasets to {raw_data_dir}")
@@ -94,7 +97,7 @@ def prepare_data(args: argparse.Namespace):
     assert len(metadata_kept) + len(metadata_no_desc) == len(metadata)
     assert len(reviews_kept) + len(reviews_unverified) + len(reviews_no_product) == len(reviews)
 
-    clean_data_dir = Path(f"{output_dir}/cleaned_ds/")
+    clean_data_dir = Path(f"{output_dir}/{dt}_cleaned_ds/")
     clean_data_dir.mkdir(parents=True, exist_ok=True)
     
     logger.info(f"Saving cleaned metadata and reviews to {clean_data_dir}.")
