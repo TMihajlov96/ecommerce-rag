@@ -17,15 +17,17 @@ def save_dataset(ds: Dataset, path: Path) -> None:
     print(f"Saved {len(ds)} rows -> {path}")
 
 
-def split_dataset(ds: Dataset, predicate, column: str, desc: str, num_proc: int | None = None):
-    """Return (kept, removed). The predicate is defined once, so the two sides can't drift apart."""
-    kept = ds.filter(
-        predicate, input_columns=[column], batched=True,
-        num_proc=num_proc, desc=f"{desc} [kept]",
-    )
-    removed = ds.filter(
-        lambda values: [not k for k in predicate(values)],
-        input_columns=[column], batched=True,
-        num_proc=num_proc, desc=f"{desc} [removed]",
-    )
-    return kept, removed
+def split_dataset(ds: Dataset, predicate, column: str | list[str], desc: str, num_proc: int | None = None):
+    """Return (kept, removed). The predicate runs once per row; both sides come from the same result.
+
+    With several columns, the predicate gets one batch per column: predicate(col1_values, col2_values).
+    """
+    columns = [column] if isinstance(column, str) else column
+    keep = ds.map(
+        lambda *values: {"_keep": predicate(*values)},
+        input_columns=columns, batched=True, remove_columns=ds.column_names,
+        num_proc=num_proc, desc=desc,
+    )["_keep"]
+    kept_idx = [i for i, k in enumerate(keep) if k]
+    removed_idx = [i for i, k in enumerate(keep) if not k]
+    return ds.select(kept_idx), ds.select(removed_idx)

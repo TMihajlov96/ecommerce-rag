@@ -27,11 +27,19 @@ class SamplingConfig:
             self.seed = int(self.seed)
 
 @dataclass
+class LanguageFilterConfig:
+    """Keep only English text (fastText language ID on the whole text)"""
+    min_confidence: float = 0.5  # remove a text only if it's non-English with at least this score
+    n_examples: int = 15         # removed examples saved to JSON for manual inspection
+
+
+@dataclass
 class AmazonReviewsConfig:
     """Main data class"""
 
     dataset: DatasetConfig = field(default_factory=DatasetConfig)
     sampler: SamplingConfig = field(default_factory=SamplingConfig)
+    language_filter: LanguageFilterConfig = field(default_factory=LanguageFilterConfig)
 
     @classmethod
     def from_yaml(cls, path: str) -> "AmazonReviewsConfig":
@@ -43,6 +51,7 @@ class AmazonReviewsConfig:
         return cls(
             dataset=DatasetConfig(**confg_dict["dataset"]),
             sampler=SamplingConfig(**confg_dict["sampler"]),
+            language_filter=LanguageFilterConfig(**(confg_dict.get("language_filter") or {})),
         )
 
 #TODO: Maybe add the to_yaml method as well. Estimate if needed first.

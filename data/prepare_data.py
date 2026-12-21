@@ -1,5 +1,6 @@
 import os
 import sys
+import json
 import argparse
 
 from pathlib import Path
@@ -11,7 +12,14 @@ from datasets import Dataset
 
 from configs import AmazonReviewsConfig
 from utils.data_loading_and_saving import save_dataset, stream_jsonl
-from utils.preprocessing import sample_from_dataset, split_by_description, split_reviews_by_product, split_verified_purchases
+from utils.preprocessing import (
+    clean_metadata_markup,
+    non_english_examples,
+    sample_from_dataset,
+    split_by_description_or_features,
+    split_english_products,
+    split_verified_purchases,
+)
 
 load_dotenv()
 
@@ -87,15 +95,20 @@ def prepare_data(args: argparse.Namespace):
     logger.info("Starting dataset cleaning.")
 
     # 2) cleaning
-    metadata_kept, metadata_no_desc = split_by_description(metadata)
-    reviews_verified, reviews_unverified = split_verified_purchases(reviews)
-    reviews_kept, reviews_no_product = split_reviews_by_product(
-        reviews_verified, metadata_kept, id_key=id_key
+    # metadata: drop products with neither description nor features, drop non-English products,
+    # then strip CSS/HTML from the products that remain
+    metadata_with_text, metadata_no_text = split_by_description_or_features(metadata)
+    metadata_english, metadata_non_english = split_english_products(
+        metadata_with_text, cfg.language_filter.min_confidence
     )
+    metadata_kept = clean_metadata_markup(metadata_english)
+
+    # reviews: drop unverified purchases
+    reviews_kept, reviews_unverified = split_verified_purchases(reviews)
 
     # sanity check: kept + removed must account for every raw row
-    assert len(metadata_kept) + len(metadata_no_desc) == len(metadata)
-    assert len(reviews_kept) + len(reviews_unverified) + len(reviews_no_product) == len(reviews)
+    assert len(metadata_kept) + len(metadata_no_text) + len(metadata_non_english) == len(metadata)
+    assert len(reviews_kept) + len(reviews_unverified) == len(reviews)
 
     clean_data_dir = Path(f"{output_dir}/{dt}_cleaned_ds/")
     clean_data_dir.mkdir(parents=True, exist_ok=True)
@@ -106,14 +119,23 @@ def prepare_data(args: argparse.Namespace):
     save_dataset(reviews_kept,clean_data_dir / "kept" / "reviews")
 
     # 4) removed
-    save_dataset(metadata_no_desc, clean_data_dir / "removed" / "metadata_no_description")
+    save_dataset(metadata_no_text, clean_data_dir / "removed" / "metadata_no_description_or_features")
+    save_dataset(metadata_non_english, clean_data_dir / "removed" / "metadata_non_english")
     save_dataset(reviews_unverified, clean_data_dir / "removed" / "reviews_unverified")
-    save_dataset(reviews_no_product, clean_data_dir / "removed" / "reviews_no_matching_product")
 
-    logger.info(f"Metadata: {len(metadata)} -> {len(metadata_kept)} kept, {len(metadata_no_desc)} removed")
+    # 5) sample of products classified as non-English, for manual inspection
+    examples = non_english_examples(metadata_non_english, cfg.language_filter.n_examples, id_key=id_key)
+    examples_path = clean_data_dir / "removed" / "non_english_examples.json"
+    with open(examples_path, "w", encoding="utf-8") as f:
+        json.dump(examples, f, ensure_ascii=False, indent=2)
+    logger.info(f"Saved non-English examples -> {examples_path}")
+
     logger.info(
-        f"Reviews: {len(reviews)} -> {len(reviews_kept)} kept, "
-        f"{len(reviews_unverified)} unverified, {len(reviews_no_product)} no matching product"
+        f"Metadata: {len(metadata)} -> {len(metadata_kept)} kept, "
+        f"{len(metadata_no_text)} no description or features, {len(metadata_non_english)} non-English"
+    )
+    logger.info(
+        f"Reviews: {len(reviews)} -> {len(reviews_kept)} kept, {len(reviews_unverified)} unverified"
     )
 
     return metadata_kept, reviews_kept

@@ -7,8 +7,12 @@ dataset:
   cache_dir: .cache
 
 sampler:
-  n_samples: 25 # for testing
+  n_samples: 20000
   seed: 42
+
+language_filter:
+  min_confidence: 0.5
+  n_examples: 15
 
 results:
   output_dir: results/data
