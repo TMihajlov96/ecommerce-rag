@@ -224,3 +224,9 @@ __marimo__/
 
 # UV env
 *.lock
+
+# Results directories
+*results
+
+# VS Code folder
+.vscode/
