@@ -8,7 +8,8 @@ from fast_langdetect import LangDetectConfig, LangDetector
 from sentence_transformers import SentenceTransformer
 
 from .data_loading_and_saving import split_dataset, stream_jsonl
-#### Language detection ####
+
+
 @lru_cache(maxsize=1)
 def _get_lang_detector() -> LangDetector:
     """fastText lid.176 language-ID model ('lite', ~1 MB, bundled with fast-langdetect).
@@ -16,7 +17,6 @@ def _get_lang_detector() -> LangDetector:
     `max_input_length=None` classifies the whole text (the default cuts it to 80 characters).
     """
     return LangDetector(LangDetectConfig(model="lite", max_input_length=None))
-
 
 def detect_language(text: str | list[str] | None) -> tuple[str, float]:
     """Classify the entire text with fastText. Returns (language code, confidence)."""
@@ -27,7 +27,6 @@ def detect_language(text: str | list[str] | None) -> tuple[str, float]:
         return "unknown", 0.0
     prediction = _get_lang_detector().detect(text, k=1)[0]
     return prediction["lang"], prediction["score"]
-
 
 def is_english(text: str | list[str] | None, min_confidence: float = 0.5) -> bool:
     """Remove a text only if fastText is confident (>= min_confidence) it is not English."""
@@ -161,5 +160,3 @@ def sample_from_dataset(cache_dir, id_key, seed, n_samples, reviews_file, meta_r
     review_stream = stream_jsonl(reviews_file, cache_dir, HF_TOKEN)
     review_records = [r for r in review_stream if r[id_key] in sampled_ids]
     return meta_records,review_records
-
-#### Creating embeddings ####
