@@ -1,7 +1,7 @@
 encoder:
   model_name: BAAI/bge-m3
   batch_size: 32
-  max_seq_length: 512      # longer texts are truncated; ~95% of products fit (see token counts in the notebook)
+  max_seq_length: 1024      # longer texts are truncated; ~95% of products fit (see token counts in the notebook)
   normalize: true          # unit-length vectors, so dot product == cosine similarity
   device: null             # null = auto (cuda if available, else cpu)
 
