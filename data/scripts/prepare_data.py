@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 
 from datasets import Dataset
 
-from configs import AmazonReviewsConfig
+from scripts.configs import AmazonReviewsConfig
 from utils.data_loading_and_saving import save_dataset, stream_jsonl
 from utils.preprocessing import (
     clean_metadata_markup,

@@ -7,7 +7,7 @@ dataset:
   cache_dir: .cache
 
 sampler:
-  n_samples: 20000
+  n_samples: 10000
   seed: 42
 
 language_filter:
