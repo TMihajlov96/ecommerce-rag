@@ -1,12 +1,9 @@
 encoder:
   model_name: BAAI/bge-m3
   batch_size: 32
-  max_seq_length: 1024      # longer texts are truncated; ~95% of products fit (see token counts in the notebook)
-  normalize: true          # unit-length vectors, so dot product == cosine similarity
-  device: null             # null = auto (cuda if available, else cpu)
-
-data:
-  cleaned_data_dir: results/data/2026-12-22_09-36-23_cleaned_ds   # output of data/scripts/prepare_data.py
+  max_seq_length: 1024      
+  normalize: true        
+  device: null            
 
 output:
-  output_dir: results/embeddings
+  output_dir: ./results/embeddings
