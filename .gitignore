@@ -230,3 +230,6 @@ __marimo__/
 
 # VS Code folder
 .vscode/
+
+# VectorDB (Chroma) persistence folder
+.chroma/
