@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import yaml
-from datasets import Dataset
+from datasets import Dataset, List, Value
 from loguru import logger
 from sentence_transformers import SentenceTransformer
 
@@ -39,8 +39,7 @@ def main(args: argparse.Namespace) -> None:
     model.max_seq_length = enc.max_seq_length
     logger.info(f"Encoder {enc.model_name} on {model.device}, max_seq_length {model.max_seq_length}")
 
-    # row i of ids.parquet belongs to embeddings[i]
-    for name, id_columns in [("metadata", ["parent_asin"]), ("reviews", ["review_id", "parent_asin"])]:
+    for name in ("metadata", "reviews"):
         ds = Dataset.from_parquet(str(data_dir / f"{name}.parquet"))
         texts = list(ds["text"]) 
         n_tokens = [len(ids) for ids in model.tokenizer(texts, verbose=False)["input_ids"]]
@@ -55,10 +54,12 @@ def main(args: argparse.Namespace) -> None:
             show_progress_bar=True,
         ).astype(np.float32)
 
-        (out_dir / name).mkdir()
-        np.save(out_dir / name / "embeddings.npy", embeddings)
-        ds.select_columns(id_columns).to_parquet(str(out_dir / name / "ids.parquet"))
-        logger.info(f"{name}: saved {embeddings.shape} embeddings + IDs -> {out_dir / name}")
+        # each embedding is stored in its own row, next to the IDs, text and metadata it belongs to
+        ds = ds.add_column(
+            "embedding", embeddings.tolist(), feature=List(Value("float32"), length=embeddings.shape[1])
+        )
+        ds.to_parquet(str(out_dir / f"{name}.parquet"))
+        logger.info(f"{name}: saved {len(ds)} rows with {embeddings.shape[1]}-dim embeddings -> {out_dir / name}.parquet")
 
     logger.success(f"Done -> {out_dir}")
 
