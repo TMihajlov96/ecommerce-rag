@@ -11,23 +11,23 @@ from dotenv import load_dotenv
 
 from datasets import load_dataset
 
-from scripts.configs import AmazonReviewsConfig
-from utils.preprocessing import clean_products, clean_reviews, sample_products
+from data.scripts.configs import AmazonReviewsConfig
+from data.utils.preprocessing import clean_products, clean_reviews, sample_products
 
 load_dotenv()
 
 
 def prepare_data(args: argparse.Namespace):
     logger.remove()
-    logger.add(sys.stderr, level=args.log_level)
+    logger.add(sys.stderr, level="INFO")
 
     cfg = AmazonReviewsConfig.from_yaml(args.config)
     ds_cfg = cfg.dataset
 
-    output_dir = Path(args.results_path) / "data" / datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    output_dir = Path(cfg.results.output_dir) / datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     output_dir.mkdir(parents=True, exist_ok=False)
     shutil.copy(args.config, output_dir / "config.yaml")
-    logger.add(output_dir / "run.log", level=args.log_level)
+    logger.add(output_dir / "run.log", level="INFO")
     logger.info(f"Output directory: {output_dir}")
 
     # 1) load (not streamed: `datasets` keeps an Arrow copy in cache_dir and reuses it on the next run)
@@ -39,12 +39,12 @@ def prepare_data(args: argparse.Namespace):
         "json", data_files=f"{ds_cfg.url}/{ds_cfg.reviews_endpoint}/{ds_cfg.subset}.jsonl", **hf
     )
 
-    # 2) metadata: clean, then keep English products with enough tokens
-    metadata = clean_products(raw_metadata, cfg.text_filter.tokenizer, cfg.language_filter.min_confidence)
-    min_tokens = cfg.text_filter.min_tokens
+    # 2) metadata: clean, then keep English products with enough words
+    metadata = clean_products(raw_metadata.select(range(100)), cfg.language_filter.min_confidence)
+    min_words = cfg.text_filter.min_words
     metadata = metadata.filter(
-        lambda english, n_tokens: [e and n >= min_tokens for e, n in zip(english, n_tokens)],
-        input_columns=["is_english", "n_tokens"], batched=True, desc="Filtering products",
+        lambda english, texts: [e and len(t.split()) >= min_words for e, t in zip(english, texts)],
+        input_columns=["is_english", "text"], batched=True, desc="Filtering products",
     ).remove_columns("is_english")
 
     # 3) reviews: verified, with text, of the products left
@@ -57,15 +57,15 @@ def prepare_data(args: argparse.Namespace):
     sample_ids = set(sample[ds_cfg.id_key])
     sample_reviews = reviews.filter(lambda ids: [i in sample_ids for i in ids],
                                     input_columns=ds_cfg.id_key, batched=True, desc="Reviews of the sample")
+    # reviews have no unique ID in the source data: the row position in reviews.parquet is the ID
+    sample_reviews = sample_reviews.add_column("review_id", list(range(len(sample_reviews))))
 
     # 5) save
     sample.to_parquet(str(output_dir / "metadata.parquet"))
     sample.select_columns([ds_cfg.id_key, "image_url"]).to_parquet(str(output_dir / "images.parquet"))
     sample_reviews.to_parquet(str(output_dir / "reviews.parquet"))
 
-    n_too_long = sum(n > cfg.text_filter.max_tokens for n in sample["n_tokens"])
-    logger.info(f"Products: {len(raw_metadata)} raw -> {len(metadata)} clean -> {len(sample)} sampled "
-                f"({n_complete} complete, {n_too_long} over {cfg.text_filter.max_tokens} tokens)")
+    logger.info(f"Products: {len(raw_metadata)} raw -> {len(metadata)} clean -> {len(sample)} sampled")
     logger.info(f"Reviews: {len(raw_reviews)} raw -> {len(reviews)} clean -> {len(sample_reviews)} sampled")
     return sample, sample_reviews
 
@@ -80,6 +80,7 @@ def parse_args() -> argparse.Namespace:
         required=True,
         help="Path to config YAML."
     )
+    return parser.parse_args()
 
 if __name__ == "__main__":
 

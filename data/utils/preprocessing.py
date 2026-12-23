@@ -4,7 +4,6 @@ import re
 
 from datasets import Dataset
 from fast_langdetect import LangDetectConfig, LangDetector
-from transformers import AutoTokenizer
 
 
 #### CSS / HTML cleaning ####
@@ -33,19 +32,17 @@ def clean_markup(text: str) -> str:
 
 
 #### Products ####
-def clean_products(metadata: Dataset, tokenizer_name: str, min_confidence: float) -> Dataset:
+def clean_products(metadata: Dataset, min_confidence: float) -> Dataset:
     """Clean every product in one pass and add the columns the filters and the encoder need.
 
     - title, description, features: CSS/HTML removed, empty strings dropped
     - text: "Title: ...", then "Description: ..." and "Features: ..." when present (what gets encoded)
-    - n_tokens: length of `text` in the encoder's tokenizer
     - is_english: False only if fastText is confident (>= min_confidence) the text is not English
     - image_url: `large` URL of the MAIN image (else the first image)
     - details: keys with empty values removed
     Columns that are not product metadata (images, videos, bought_together, categories) are dropped.
     """
     detector = LangDetector(LangDetectConfig(model="lite", max_input_length=None))  # whole text, not 80 chars
-    tokenizer = AutoTokenizer.from_pretrained(tokenizer_name)
 
     def clean_batch(batch: dict) -> dict:
         out = {k: [] for k in ("title", "description", "features", "text", "is_english", "image_url", "details")}
@@ -72,8 +69,6 @@ def clean_products(metadata: Dataset, tokenizer_name: str, min_confidence: float
             out["is_english"].append(lang["lang"] == "en" or lang["score"] < min_confidence)
             out["image_url"].append(main["large"] if main else None)
             out["details"].append({k: v for k, v in (details or {}).items() if v not in (None, "", [], {})})
-
-        out["n_tokens"] = [len(ids) for ids in tokenizer(out["text"], verbose=False)["input_ids"]]
         return out
 
     return metadata.map(
@@ -84,13 +79,22 @@ def clean_products(metadata: Dataset, tokenizer_name: str, min_confidence: float
 
 #### Reviews ####
 def clean_reviews(reviews: Dataset, product_ids: set[str]) -> Dataset:
-    """Keep verified-purchase reviews with text, of products in `product_ids`."""
-    return reviews.filter(
+    """Keep verified-purchase reviews with text, of products in `product_ids`.
+
+    `text` becomes what gets encoded: the review title, then the review body.
+    """
+    reviews = reviews.filter(
         lambda ids, verified, texts: [
             i in product_ids and v is True and bool((t or "").strip())
             for i, v, t in zip(ids, verified, texts)
         ],
         input_columns=["parent_asin", "verified_purchase", "text"], batched=True, desc="Cleaning reviews",
+    )
+    return reviews.map(
+        lambda titles, texts: {"text": [
+            "\n\n".join(p for p in ((title or "").strip(), text.strip()) if p) for title, text in zip(titles, texts)
+        ]},
+        input_columns=["title", "text"], batched=True, desc="Building review text",
     )
 
 
