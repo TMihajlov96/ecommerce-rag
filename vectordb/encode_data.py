@@ -1,44 +1,15 @@
 import sys
 import json
 import argparse
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import yaml
 from datasets import Dataset, load_from_disk
 from loguru import logger
 from sentence_transformers import SentenceTransformer
-
-
-#### Config ####
-@dataclass
-class EncoderConfig:
-    model_name: str = "BAAI/bge-m3"
-    batch_size: int = 32
-    max_seq_length: int | None = 512
-    normalize: bool = True
-    device: str | None = None
-
-
-@dataclass
-class EncodeDataConfig:
-    cleaned_data_dir: str
-    output_dir: str = "results/embeddings"
-    encoder: EncoderConfig = field(default_factory=EncoderConfig)
-
-    @classmethod
-    def from_yaml(cls, path: str) -> "EncodeDataConfig":
-        with open(path, "r", encoding="utf-8") as file:
-            cfg = yaml.safe_load(file)
-        return cls(
-            cleaned_data_dir=cfg["data"]["cleaned_data_dir"],
-            output_dir=cfg.get("output", {}).get("output_dir", "results/embeddings"),
-            encoder=EncoderConfig(**(cfg.get("encoder") or {})),
-        )
-
 
 #### Text building ####
 def _join(texts: list[str] | None) -> str:
@@ -54,8 +25,8 @@ def metadata_text(product: dict) -> str:
     """Title, features, description and details as one labelled text; empty fields are left out."""
     sections = {
         "Title": (product.get("title") or "").strip(),
-        "Features": _join(product.get("features")),
-        "Description": _join(product.get("description")),
+        "Features": _join(product.get("features")), #TODO: Check if None features are concatenated as well if so remove
+        "Description": _join(product.get("description")), #TODO: move as metadata
         "Details": _details_text(product.get("details")),
     }
     return "\n\n".join(f"{name}:\n{text}" for name, text in sections.items() if text)
@@ -68,6 +39,7 @@ def review_text(review: dict) -> str:
 
 
 #### Encoding and saving ####
+#TODO: remove load_encoder function 
 def load_encoder(cfg: EncoderConfig) -> SentenceTransformer:
     logger.info(f"Loading encoder {cfg.model_name}")
     model = SentenceTransformer(cfg.model_name, device=cfg.device)
