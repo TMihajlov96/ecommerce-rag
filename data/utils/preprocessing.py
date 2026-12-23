@@ -1,60 +1,10 @@
 import html
 import random
 import re
-from functools import lru_cache
 
 from datasets import Dataset
 from fast_langdetect import LangDetectConfig, LangDetector
-from sentence_transformers import SentenceTransformer
-
-from .data_loading_and_saving import split_dataset, stream_jsonl
-
-
-@lru_cache(maxsize=1)
-def _get_lang_detector() -> LangDetector:
-    """fastText lid.176 language-ID model ('lite', ~1 MB, bundled with fast-langdetect).
-
-    `max_input_length=None` classifies the whole text (the default cuts it to 80 characters).
-    """
-    return LangDetector(LangDetectConfig(model="lite", max_input_length=None))
-
-def detect_language(text: str | list[str] | None) -> tuple[str, float]:
-    """Classify the entire text with fastText. Returns (language code, confidence)."""
-    if isinstance(text, list):  # descriptions are lists of strings
-        text = " ".join(text)
-    text = " ".join((text or "").split())  # fastText needs a single line
-    if not text:
-        return "unknown", 0.0
-    prediction = _get_lang_detector().detect(text, k=1)[0]
-    return prediction["lang"], prediction["score"]
-
-def is_english(text: str | list[str] | None, min_confidence: float = 0.5) -> bool:
-    """Remove a text only if fastText is confident (>= min_confidence) it is not English."""
-    lang, score = detect_language(text)
-    return lang == "en" or score < min_confidence
-
-
-def _product_text(description: list[str] | None, features: list[str] | None) -> list[str]:
-    """Description and features together: the product text that is checked for language."""
-    return (description or []) + (features or [])
-
-
-def non_english_examples(
-    removed: Dataset, n: int = 15, seed: int = 42, id_key: str = "parent_asin",
-) -> list[dict]:
-    """Random sample of `n` removed products with their predicted language, for manual inspection."""
-    idx = random.Random(seed).sample(range(len(removed)), min(n, len(removed)))
-    examples = []
-    for row in removed.select(idx):
-        lang, score = detect_language(_product_text(row["description"], row["features"]))
-        examples.append({
-            id_key: row[id_key],
-            "lang": lang,
-            "score": round(score, 3),
-            "description": "\n".join(row["description"] or []),
-            "features": "\n".join(row["features"] or []),
-        })
-    return examples
+from transformers import AutoTokenizer
 
 
 #### CSS / HTML cleaning ####
@@ -82,81 +32,84 @@ def clean_markup(text: str) -> str:
     return " ".join(text.split())
 
 
-def _clean_markup_batch(batch: dict) -> dict:
-    """Clean every string of `description` and `features`; strings that end up empty are dropped."""
-    return {
-        column: [[c for s in (texts or []) if (c := clean_markup(s))] for texts in batch[column]]
-        for column in ("description", "features")
-    }
+#### Products ####
+def clean_products(metadata: Dataset, tokenizer_name: str, min_confidence: float) -> Dataset:
+    """Clean every product in one pass and add the columns the filters and the encoder need.
 
+    - title, description, features: CSS/HTML removed, empty strings dropped
+    - text: "Title: ...", then "Description: ..." and "Features: ..." when present (what gets encoded)
+    - n_tokens: length of `text` in the encoder's tokenizer
+    - is_english: False only if fastText is confident (>= min_confidence) the text is not English
+    - image_url: `large` URL of the MAIN image (else the first image)
+    - details: keys with empty values removed
+    Columns that are not product metadata (images, videos, bought_together, categories) are dropped.
+    """
+    detector = LangDetector(LangDetectConfig(model="lite", max_input_length=None))  # whole text, not 80 chars
+    tokenizer = AutoTokenizer.from_pretrained(tokenizer_name)
 
-def clean_metadata_markup(metadata: Dataset, num_proc: int | None = None) -> Dataset:
-    return metadata.map(_clean_markup_batch, batched=True, num_proc=num_proc,
-                        desc="Removing CSS/HTML from description and features")
+    def clean_batch(batch: dict) -> dict:
+        out = {k: [] for k in ("title", "description", "features", "text", "is_english", "image_url", "details")}
+        rows = zip(batch["title"], batch["description"], batch["features"], batch["images"], batch["details"])
+        for title, description, features, images, details in rows:
+            title = clean_markup(title or "")
+            description = [c for s in description or [] if (c := clean_markup(s))]
+            features = [c for s in features or [] if (c := clean_markup(s))]
 
+            text = "\n".join(part for part in (
+                title and f"Title: {title}",
+                description and "Description: " + " ".join(description),
+                features and "Features:\n" + "\n".join(f"- {f}" for f in features),
+            ) if part)
 
-#### Data cleaning ####
-def _is_verified(values):
-    return [v is True for v in values]
+            lang = detector.detect(" ".join(text.split()), k=1)[0] if text else {"lang": "", "score": 0.0}
+            large = [im for im in images or [] if im.get("large")]
+            main = next((im for im in large if im.get("variant") == "MAIN"), large[0] if large else None)
 
+            out["title"].append(title or None)
+            out["description"].append(description)
+            out["features"].append(features)
+            out["text"].append(text)
+            out["is_english"].append(lang["lang"] == "en" or lang["score"] < min_confidence)
+            out["image_url"].append(main["large"] if main else None)
+            out["details"].append({k: v for k, v in (details or {}).items() if v not in (None, "", [], {})})
 
-def _has_text(texts: list[str] | None) -> bool:
-    return bool(texts) and any(s.strip() for s in texts)
+        out["n_tokens"] = [len(ids) for ids in tokenizer(out["text"], verbose=False)["input_ids"]]
+        return out
 
-
-def split_verified_purchases(reviews: Dataset, num_proc: int | None = None):
-    return split_dataset(reviews, _is_verified, "verified_purchase",
-                         "Verified purchases", num_proc)
-
-
-def split_by_description_or_features(metadata: Dataset, num_proc: int | None = None):
-    """Keep products that have a description, features, or both."""
-    return split_dataset(
-        metadata,
-        lambda descriptions, features: [_has_text(d) or _has_text(f) for d, f in zip(descriptions, features)],
-        ["description", "features"], "Products with description or features", num_proc,
+    return metadata.map(
+        clean_batch, batched=True, desc="Cleaning products",
+        remove_columns=["images", "videos", "bought_together", "categories"],
     )
 
 
-def split_english_products(
-    metadata: Dataset, min_confidence: float = 0.5, num_proc: int | None = None,
-):
-    """Keep products whose description + features are English (see `is_english`)."""
-    return split_dataset(
-        metadata,
-        lambda descriptions, features: [
-            is_english(_product_text(d, f), min_confidence) for d, f in zip(descriptions, features)
+#### Reviews ####
+def clean_reviews(reviews: Dataset, product_ids: set[str]) -> Dataset:
+    """Keep verified-purchase reviews with text, of products in `product_ids`."""
+    return reviews.filter(
+        lambda ids, verified, texts: [
+            i in product_ids and v is True and bool((t or "").strip())
+            for i, v, t in zip(ids, verified, texts)
         ],
-        ["description", "features"], "Products with English text", num_proc,
+        input_columns=["parent_asin", "verified_purchase", "text"], batched=True, desc="Cleaning reviews",
     )
 
 
-def split_reviews_by_product(
-    reviews: Dataset, metadata: Dataset,
-    id_key: str = "parent_asin", num_proc: int | None = None,
-):
-    kept_ids = set(metadata[id_key])
-    return split_dataset(
-        reviews, lambda ids: [i in kept_ids for i in ids], id_key,
-        "Reviews with matching product", num_proc,
-    )    
+#### Sampling ####
+def sample_products(metadata: Dataset, n_samples: int | None, seed: int | None) -> tuple[Dataset, int]:
+    """Sample products that have everything (price, image, reviews) first, then fill the rest at random.
 
-#### Dataset sampling ####
-def sample_from_dataset(cache_dir, id_key, seed, n_samples, reviews_file, meta_records):
-    # get HuggingFace token
-    import os
-    HF_TOKEN = os.getenv("HF_TOKEN")
+    Returns the sample and how many complete products it holds. n_samples None keeps every product.
+    """
+    complete, rest = [], []
+    for i, (price, image_url, n_reviews) in enumerate(
+        zip(metadata["price"], metadata["image_url"], metadata["n_reviews"])
+    ):
+        (complete if price and image_url and n_reviews else rest).append(i)
 
-    if HF_TOKEN:
-        print(f"Fetched token sucessfully.\nPreview: {HF_TOKEN[:5]}")
-    else: 
-        raise ValueError("Token not found.")
+    if n_samples is None or n_samples >= len(metadata):
+        return metadata, len(complete)
 
-    # sample from dataset
     rng = random.Random(seed)
-    if n_samples < len(meta_records):
-        meta_records = rng.sample(meta_records, n_samples)
-    sampled_ids = {r[id_key] for r in meta_records}
-    review_stream = stream_jsonl(reviews_file, cache_dir, HF_TOKEN)
-    review_records = [r for r in review_stream if r[id_key] in sampled_ids]
-    return meta_records,review_records
+    chosen = rng.sample(complete, min(n_samples, len(complete)))
+    chosen += rng.sample(rest, n_samples - len(chosen))
+    return metadata.select(sorted(chosen)), min(n_samples, len(complete))

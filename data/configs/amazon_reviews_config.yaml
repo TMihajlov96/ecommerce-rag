@@ -7,12 +7,16 @@ dataset:
   cache_dir: .cache
 
 sampler:
-  n_samples: 10000
-  seed: 42
+  n_samples: 10000          # null = keep every cleaned product
+  seed: 42                  # products with price, image and reviews are sampled first
 
 language_filter:
   min_confidence: 0.5
-  n_examples: 15
+
+text_filter:
+  tokenizer: BAAI/bge-m3    # same model as the encoder
+  min_tokens: 10            # fewer tokens = not informative, removed
+  max_tokens: 1024          # encoder max_seq_length; longer texts are only counted
 
 results:
   output_dir: results/data

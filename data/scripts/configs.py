@@ -30,7 +30,14 @@ class SamplingConfig:
 class LanguageFilterConfig:
     """Keep only English text (fastText language ID on the whole text)"""
     min_confidence: float = 0.5  # remove a text only if it's non-English with at least this score
-    n_examples: int = 15         # removed examples saved to JSON for manual inspection
+
+
+@dataclass
+class TextFilterConfig:
+    """Remove products whose text (title + description + features) is too short to be informative"""
+    tokenizer: str = "BAAI/bge-m3"  # use the encoder's tokenizer so counts match what it sees
+    min_tokens: int = 10            # products with fewer tokens are removed
+    max_tokens: int = 1024          # the encoder's max_seq_length: longer texts are only counted (truncated later)
 
 
 @dataclass
@@ -40,6 +47,7 @@ class AmazonReviewsConfig:
     dataset: DatasetConfig = field(default_factory=DatasetConfig)
     sampler: SamplingConfig = field(default_factory=SamplingConfig)
     language_filter: LanguageFilterConfig = field(default_factory=LanguageFilterConfig)
+    text_filter: TextFilterConfig = field(default_factory=TextFilterConfig)
 
     @classmethod
     def from_yaml(cls, path: str) -> "AmazonReviewsConfig":
@@ -52,6 +60,7 @@ class AmazonReviewsConfig:
             dataset=DatasetConfig(**confg_dict["dataset"]),
             sampler=SamplingConfig(**confg_dict["sampler"]),
             language_filter=LanguageFilterConfig(**(confg_dict.get("language_filter") or {})),
+            text_filter=TextFilterConfig(**(confg_dict.get("text_filter") or {})),
         )
 
 #TODO: Maybe add the to_yaml method as well. Estimate if needed first.
