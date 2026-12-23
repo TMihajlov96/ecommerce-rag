@@ -19,4 +19,4 @@ text_filter:
   max_tokens: 1024          # encoder max_seq_length; longer texts are only counted
 
 results:
-  output_dir: results/data
+  output_dir: ./results/data

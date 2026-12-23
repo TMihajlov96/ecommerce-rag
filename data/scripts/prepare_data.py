@@ -80,21 +80,6 @@ def parse_args() -> argparse.Namespace:
         required=True,
         help="Path to config YAML."
     )
-    parser.add_argument(
-        "-r",
-        "--results-path",
-        type=str,
-        default="./results",
-        help="Local results directory."
-    )
-    parser.add_argument(
-        "--log-level",
-        type=str.upper,
-        default="INFO",
-        choices=["TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL"],
-        help="Logging verbosity.",
-    )
-    return parser.parse_args()
 
 if __name__ == "__main__":
 
