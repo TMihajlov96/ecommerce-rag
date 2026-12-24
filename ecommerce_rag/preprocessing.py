@@ -6,37 +6,33 @@ from fast_langdetect import LangDetectConfig, LangDetector
 from ecommerce_rag.regex import MARKUP_PATTERNS
 
 
-#### CSS / HTML cleaning ####
 def clean_markup(text: str) -> str:
     """Remove CSS and HTML from a text, keeping the text around it.
 
     Args:
         text: Raw text.
     """
-    text = html.unescape(text)  # &nbsp; &reg; &#34; -> characters
+    text = html.unescape(text) 
     for pattern in MARKUP_PATTERNS:
         text = pattern.sub(" ", text)
     return " ".join(text.split())
 
 
-#### Products ####
 def clean_products(metadata: Dataset, min_confidence: float) -> Dataset:
-    """Clean the product texts and combine them into the one text that gets encoded.
+    """Clean every product in one pass and add the columns, the filters and the encoder need.
 
-    Columns changed or added:
-    - title, description, features: CSS/HTML and empty strings removed
-    - text: title, description and features joined, each with a label (this is what gets encoded)
-    - is_english: False if the text is clearly not English (`filter_products` removes these products)
-    - image_url: main product image, or the first image if none is marked as main
-    - details: empty values removed
-
-    Columns dropped: images, videos, bought_together, categories.
+    - title, description, features: CSS/HTML removed, empty strings dropped
+    - text: "Title: ...", then "Description: ..." and "Features: ..." when present (what gets encoded)
+    - is_english: False only if fastText is confident (>= min_confidence) the text is not English
+    - image_url: `large` URL of the MAIN image (else the first image)
+    - details: keys with empty values removed
+    Columns that are not product metadata (images, videos, bought_together, categories) are dropped.
 
     Args:
         metadata: Raw products.
         min_confidence: Language score from which a non-English text is trusted.
     """
-    detector = LangDetector(LangDetectConfig(model="lite", max_input_length=None))  # whole text, not 80 chars
+    detector = LangDetector(LangDetectConfig(model="lite", max_input_length=None))
 
     def clean_batch(batch: dict) -> dict:
         out = {k: [] for k in ("title", "description", "features", "text", "is_english", "image_url", "details")}
@@ -63,6 +59,7 @@ def clean_products(metadata: Dataset, min_confidence: float) -> Dataset:
             out["is_english"].append(lang["lang"] == "en" or lang["score"] < min_confidence)
             out["image_url"].append(main["large"] if main else None)
             out["details"].append({k: v for k, v in (details or {}).items() if v not in (None, "", [], {})})
+            
         return out
 
     return metadata.map(
@@ -84,7 +81,6 @@ def filter_products(metadata: Dataset, min_words: int) -> Dataset:
     ).remove_columns("is_english")
 
 
-#### Reviews ####
 def clean_reviews(reviews: Dataset, product_ids: set[str]) -> Dataset:
     """Keep verified-purchase reviews with text, of products in `product_ids`.
 

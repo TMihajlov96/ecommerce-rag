@@ -1,4 +1,3 @@
-"""Patterns for removing CSS and HTML from product texts."""
 import re
 
 # CSS selector made of CSS-looking tokens only (.class, #id, tag names, :pseudo), so normal words before "{" survive
