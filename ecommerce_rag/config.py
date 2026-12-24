@@ -86,11 +86,19 @@ class ChromaConfig(Config):
     space: str
 
 
+class MetadataConfig(Config):
+    """Columns stored as metadata. Product details and review images are always added."""
+
+    product_fields: list[str]
+    review_fields: list[str]
+
+
 class IndexingConfig(Config):
     """Settings for scripts/build_index.py."""
 
     encoding_dir: Path
     chroma: ChromaConfig
+    metadata: MetadataConfig
 
 
 #### Read and save ####

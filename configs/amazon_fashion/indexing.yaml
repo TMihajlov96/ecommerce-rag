@@ -5,3 +5,7 @@ chroma:
   products_collection: products
   reviews_collection: reviews
   space: cosine
+
+metadata:                   # stored next to each vector, for filtering and display
+  product_fields: [parent_asin, title, store, main_category, price, average_rating, rating_number, n_reviews, image_url]
+  review_fields: [parent_asin, asin, title, rating, helpful_vote, timestamp]
