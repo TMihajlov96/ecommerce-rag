@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 
 from datasets import load_dataset
 
-from data.scripts.configs import AmazonReviewsConfig
+from data.scripts.config import AmazonReviewsConfig
 from data.utils.preprocessing import clean_products, clean_reviews, sample_products
 
 load_dotenv()
@@ -40,7 +40,7 @@ def prepare_data(args: argparse.Namespace):
     )
 
     # 2) metadata: clean, then keep English products with enough words
-    metadata = clean_products(raw_metadata.select(range(100)), cfg.language_filter.min_confidence)
+    metadata = clean_products(raw_metadata, cfg.language_filter.min_confidence)
     min_words = cfg.text_filter.min_words
     metadata = metadata.filter(
         lambda english, texts: [e and len(t.split()) >= min_words for e, t in zip(english, texts)],

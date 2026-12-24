@@ -23,3 +23,18 @@ class EncodeDataConfig:
             output_dir=cfg.get("output", {}).get("output_dir", "./results/embeddings"),
             encoder=EncoderConfig(**(cfg.get("encoder") or {})),
         )
+
+
+@dataclass
+class ChromaConfig:
+    """Where the embeddings are uploaded"""
+    persist_dir: str = "./vectordb/.chroma"
+    products_collection: str = "products"
+    reviews_collection: str = "reviews"
+    space: str = "cosine"
+
+    @classmethod
+    def from_yaml(cls, path: str) -> "ChromaConfig":
+        with open(path, "r", encoding="utf-8") as file:
+            cfg = yaml.safe_load(file)
+        return cls(**(cfg.get("chroma") or {}))

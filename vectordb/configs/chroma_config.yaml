@@ -1,0 +1,5 @@
+chroma:
+  persist_dir: ./vectordb/.chroma
+  products_collection: products
+  reviews_collection: reviews
+  space: cosine             # embeddings are normalised
