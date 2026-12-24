@@ -1,0 +1,11 @@
+preparation_dir: ./results/data/amazon_fashion_10k   # prepare_data.py run to encode
+
+encoder:
+  model_name: BAAI/bge-m3
+  batch_size: 32
+  max_seq_length: 1024      # longer texts are truncated
+  normalize: true           # needed for cosine distance
+  device: null              # null = GPU if available, else CPU
+
+results:
+  output_dir: ./results/embeddings

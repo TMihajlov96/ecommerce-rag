@@ -221,3 +221,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# UV env
+*.lock
+
+# Results directories
+*results
+
+# VS Code folder
+.vscode/
+
+# VectorDB (Chroma) persistence folder
+.chroma/
