@@ -1,0 +1,7 @@
+encoding_dir: ./results/embeddings/amazon_fashion_10k   # encode.py run to upload
+
+chroma:
+  persist_dir: ./vectordb/.chroma
+  products_collection: products
+  reviews_collection: reviews
+  space: cosine

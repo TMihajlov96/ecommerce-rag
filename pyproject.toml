@@ -17,18 +17,19 @@ dependencies = [
     "numpy>=2.5.5",
     "pandas>=3.1.2",
     "pillow>=13.0.0",
+    "pydantic>=2.14.4",
+    "pyarrow>=26.0.1",
+    "pyyaml>=6.0.4",
     "sentence-transformers>=6.3.0",
     "tabulate>=0.10.0",
     "tiktoken>=0.14.0",
 ]
-
-[project.scripts]
-ecommerce-rag = "ecommerce_rag:main"
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "data"
+module-name = ["data", "vectordb", "ecommerce_rag"]
 module-root = ""
+source-exclude = ["vectordb/.chroma"]  # local database

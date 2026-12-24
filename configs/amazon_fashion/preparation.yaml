@@ -1,0 +1,20 @@
+dataset:
+  url: https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023/resolve/main/raw
+  subset: Amazon_Fashion
+  id_key: parent_asin
+  metadata_endpoint: meta_categories
+  reviews_endpoint: review_categories
+  cache_dir: .cache
+
+sampler:
+  n_samples: 10000          # null = keep every cleaned product
+  seed: 42                  # products with price, image and reviews are sampled first
+
+language_filter:
+  min_confidence: 0.5
+
+text_filter:
+  min_words: 3              # fewer words (labels like "Title:" included) = not informative, removed
+
+results:
+  output_dir: ./results/data
