@@ -1,9 +1,0 @@
-encoder:
-  model_name: BAAI/bge-m3
-  batch_size: 32
-  max_seq_length: 1024      
-  normalize: true        
-  device: null            
-
-output:
-  output_dir: ./results/embeddings
