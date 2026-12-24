@@ -1,27 +1,12 @@
 import html
-import re
 
 from datasets import Dataset
 from fast_langdetect import LangDetectConfig, LangDetector
 
+from ecommerce_rag.regex import MARKUP_PATTERNS
+
 
 #### CSS / HTML cleaning ####
-# CSS selector made of CSS-looking tokens only (.class, #id, tag names, :pseudo), so normal words before "{" survive
-_CSS_TOKEN = r"(?:[.#][\w\-]+|\b(?:body|html|h[1-6]|a|p|div|span|table|thead|tbody|tr|td|th|ul|ol|li|img|b|strong|em|i)\b)(?::[\w\-]+)*"
-_CSS_SELECTOR = rf"(?:{_CSS_TOKEN}(?:\s*[,>+~]?\s*{_CSS_TOKEN})*)?\s*"
-
-_MARKUP_PATTERNS = (
-    re.compile(r"/\*.*?\*/", re.S),                                              # /* CSS comment */
-    re.compile(rf"{_CSS_SELECTOR}\{{\s*[a-z\-]+\s*:[^{{}}]*\}}", re.I),          # .x { prop: value; }
-    re.compile(rf"{_CSS_SELECTOR}\{{\s*[a-z\-]+\s*:[^{{}}]*$", re.I),            # unclosed rule at the end
-    re.compile(r"@(?:media|font-face|import|keyframes)\b[^{};]*(?:\{\s*\}|;)", re.I),  # @media shell left empty
-    re.compile(r"\b(?:style|class|id)\s*=\s*(?:\"[^\"]*\"|'[^']*'|(?:[a-z\-]+\s*:[^;<>]*;\s*)+)", re.I),  # style="..."
-    re.compile(r"</?(?:br|p|b|i|u|strong|em|font|span|div|ul|ol|li|table|thead|tbody|tr|td|th|h[1-6]|img|hr)\b[^<>]*>"
-               r"|<a\s+href[^<>]*>|</a>|\s/br>", re.I),                           # real tag names only, so "<1>" stays
-    re.compile(r"\{\{[^{}]*\}\}"),                                               # {{ITEMSHORTDESC}} placeholders
-)
-
-
 def clean_markup(text: str) -> str:
     """Remove CSS and HTML from a text, keeping the text around it.
 
@@ -29,21 +14,23 @@ def clean_markup(text: str) -> str:
         text: Raw text.
     """
     text = html.unescape(text)  # &nbsp; &reg; &#34; -> characters
-    for pattern in _MARKUP_PATTERNS:
+    for pattern in MARKUP_PATTERNS:
         text = pattern.sub(" ", text)
     return " ".join(text.split())
 
 
 #### Products ####
 def clean_products(metadata: Dataset, min_confidence: float) -> Dataset:
-    """Clean every product in one pass and add the columns the filters and the encoder need.
+    """Clean the product texts and combine them into the one text that gets encoded.
 
-    - title, description, features: CSS/HTML removed, empty strings dropped
-    - text: "Title: ...", then "Description: ..." and "Features: ..." when present (what gets encoded)
-    - is_english: False only if fastText is confident (>= min_confidence) the text is not English
-    - image_url: `large` URL of the MAIN image (else the first image)
-    - details: keys with empty values removed
-    Columns that are not product metadata (images, videos, bought_together, categories) are dropped.
+    Columns changed or added:
+    - title, description, features: CSS/HTML and empty strings removed
+    - text: title, description and features joined, each with a label (this is what gets encoded)
+    - is_english: False if the text is clearly not English (`filter_products` removes these products)
+    - image_url: main product image, or the first image if none is marked as main
+    - details: empty values removed
+
+    Columns dropped: images, videos, bought_together, categories.
 
     Args:
         metadata: Raw products.
